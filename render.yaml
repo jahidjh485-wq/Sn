@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: sm-bazar
+    runtime: node
+    plan: starter          # free plan ঘুমিয়ে যায় (৩০-৫০ সেকেন্ড দেরিতে চালু হয়), তাই starter ($7) সুপারিশ করা হচ্ছে
+    buildCommand: "echo no build step"
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    autoDeploy: true
+    numInstances: 1        # একাধিক instance চালালে ডাটা conflict হবে, তাই 1 রাখুন
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: GITHUB_TOKEN       # Fine-grained token: শুধু ডাটা রিপোতে Contents = Read & write
+        sync: false
+      - key: GITHUB_REPO        # যেমন: yourname/sm-bazar-data  (অবশ্যই PRIVATE repo)
+        sync: false
+      - key: GITHUB_BRANCH
+        value: main
+      - key: GITHUB_DATA_DIR
+        value: data
+      - key: ADMIN_PASSWORD     # /admin প্যানেলের পাসওয়ার্ড
+        sync: false
+      - key: GOOGLE_CLIENT_ID   # ঐচ্ছিক: Google login চালু করতে
+        sync: false
+      - key: SMS_WEBHOOK_KEY    # ঐচ্ছিক: SMS forwarder অটো-পেমেন্টের জন্য
+        sync: false
+      - key: CALLBACK_SECRET    # ঐচ্ছিক: auto-topup API callback সুরক্ষা
+        sync: false
+      - key: RESEND_API_KEY     # ঐচ্ছিক: পাসওয়ার্ড রিসেট ইমেইল (resend.com)
+        sync: false
+      - key: MAIL_FROM          # যেমন: SM BAZAR <noreply@yourdomain.com>
+        sync: false

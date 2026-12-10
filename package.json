@@ -1,0 +1,12 @@
+{
+  "name": "sm-bazar-render",
+  "version": "1.0.0",
+  "description": "SM BAZAR top-up site: Render-hosted API server with GitHub API as the database (no Firebase, no npm dependencies)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node scripts/selftest.js"
+  },
+  "engines": { "node": ">=20" },
+  "private": true
+}

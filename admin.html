@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SM BAZAR Admin</title>
+<style>
+:root{--bg:#f4f2fb;--c:#fff;--t:#1f1535;--p:#5b21b6;--b:#e2dcf3}
+@media(prefers-color-scheme:dark){:root{--bg:#14101f;--c:#1e182e;--t:#eee9fb;--p:#a78bfa;--b:#352c4d}}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;background:var(--bg);color:var(--t);padding-bottom:40px}
+header{background:var(--p);color:#fff;padding:12px 14px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+nav{display:flex;gap:6px;overflow-x:auto;padding:10px 12px}nav button{white-space:nowrap}
+button,input,select,textarea{font:inherit;color:var(--t);background:var(--c);border:1px solid var(--b);border-radius:8px;padding:7px 10px}
+button{cursor:pointer}button.on,button.pri{background:var(--p);color:#fff;border-color:var(--p)}button.bad{color:#dc2626}
+.card{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px;margin:8px 12px}
+.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.grow{flex:1;min-width:120px}
+small,.mut{opacity:.7}textarea{width:100%;min-height:200px;font:12px monospace}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:8px 12px}.stats div{background:var(--c);border:1px solid var(--b);border-radius:10px;padding:10px}.stats b{font-size:22px;display:block}
+#login{max-width:320px;margin:80px auto;padding:0 14px}#login input{width:100%;margin:8px 0}
+</style></head><body>
+<div id="login"><h2>Admin Login</h2><input id="pw" type="password" placeholder="Password"><button class="pri" style="width:100%" onclick="login()">Login</button></div>
+<div id="app" style="display:none">
+<header><b>SM BAZAR Admin</b><span><button onclick="flushNow()">Save now</button> <button onclick="logout()">Logout</button></span></header>
+<nav id="nav"></nav><div id="view"></div></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let T=sessionStorage.getItem('adm')||'';
+async function api(p,body,m){
+  const r=await fetch(p,{method:m||(body===undefined?'GET':'POST'),headers:{'Content-Type':'application/json',Authorization:'Bearer '+T},body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(r.status===401&&T){logout();throw new Error('আবার লগইন করুন')}
+  if(!r.ok)throw new Error(j.error||'Error');return j;
+}
+const go=async(fn)=>{try{return await fn()}catch(e){alert(e.message)}};
+async function login(){await go(async()=>{const j=await api('/api/admin/login',{password:$('pw').value});T=j.token;sessionStorage.setItem('adm',T);start()})}
+function logout(){T='';sessionStorage.removeItem('adm');$('app').style.display='none';$('login').style.display='block'}
+async function flushNow(){await go(async()=>{const j=await api('/api/admin/flush',{});alert(j.unsaved.length?'এখনো সেভ হয়নি: '+j.unsaved:'GitHub-এ সেভ হয়েছে ✓')})}
+const TABS=['summary','deposits','orders','users','stock','data'];
+const LBL={summary:'Summary',deposits:'Deposits',orders:'Orders',users:'Users',stock:'Stock',data:'Data editor'};
+let tab='summary';
+function start(){$('login').style.display='none';$('app').style.display='block';
+  $('nav').innerHTML=TABS.map(t=>`<button data-t="${t}" class="${t===tab?'on':''}" onclick="show('${t}')">${LBL[t]}</button>`).join('');show(tab)}
+function show(t){tab=t;document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));go(()=>V[t]())}
+const col=async n=>(await api('/api/admin/col?name='+n)).docs;
+const fd=v=>{try{return new Date(v).toLocaleString()}catch(e){return v||''}};
+const byDate=(a,b)=>String(b[1].date||b[1].createdAt||'').localeCompare(String(a[1].date||a[1].createdAt||''));
+const V={
+async summary(){const s=await api('/api/admin/summary');
+  $('view').innerHTML=`<div class="stats"><div><b>${s.users}</b>Users</div><div><b>${s.pendingDeposits}</b>Pending deposits</div><div><b>${s.pendingOrders}</b>Pending orders</div></div>
+  <div class="card mut">Storage: ${esc(s.storage)}<br>Unsaved: ${s.unsaved.length?esc(s.unsaved.join(', ')):'none'}</div>`},
+async deposits(){const d=Object.entries(await col('deposits')).sort(byDate);
+  $('view').innerHTML=d.slice(0,100).map(([id,x])=>`<div class="card"><div class="row"><b class="grow">৳${esc(x.amount)} · ${esc(x.method)}</b><span>${esc(x.status)}</span></div>
+  <small>${esc(x.userEmail)} · TrxID: <b>${esc(x.trxId)}</b> · ${fd(x.date)}</small>
+  ${x.status==='pending'?`<div class="row" style="margin-top:6px"><button class="pri" onclick="dep('${id}','approve')">Approve</button><button class="bad" onclick="dep('${id}','reject')">Reject</button></div>`:''}</div>`).join('')||'<div class="card">কিছু নেই</div>'},
+async orders(){const o=Object.entries(await col('orders')).sort(byDate);
+  $('view').innerHTML=o.slice(0,100).map(([id,x])=>`<div class="card"><div class="row"><b class="grow">${esc(x.gameName)} · ${esc(x.productName)}</b><span>৳${esc(x.price)}</span></div>
+  <small>${esc(x.userName)} · Player: <b>${esc(x.playerId)}</b> · ${esc(x.type)} · ${fd(x.date)}${x.coupon?' · '+esc(x.coupon):''}</small>
+  <div class="row" style="margin-top:6px"><span>Status: <b>${esc(x.status)}</b>${x.refunded?' (refunded)':''}</span>
+  <select id="st-${id}">${['pending','processing','success','failed','cancelled'].map(s=>`<option ${s===x.status?'selected':''}>${s}</option>`).join('')}</select>
+  <label><input type="checkbox" id="rf-${id}"> refund</label><button class="pri" onclick="ord('${id}')">Update</button></div></div>`).join('')||'<div class="card">কিছু নেই</div>'},
+async users(){const u=Object.entries(await col('users')).sort(byDate);
+  $('view').innerHTML=`<div class="card"><input id="uq" class="grow" placeholder="ইমেইল/নাম খুঁজুন" oninput="uf()"></div><div id="ul"></div>`;window._u=u;uf()},
+async stock(){const [s,p]=await Promise.all([col('services'),col('products')]);
+  const opts=Object.keys(p).map(k=>`<option value="${esc(k)}">${esc((s[k.split('/')[0]]||{}).name||k.split('/')[0])} › ${esc(p[k].name)}</option>`).join('');
+  $('view').innerHTML=`<div class="card"><b>কোড/স্টক যোগ করুন</b><p class="mut">প্রতি লাইনে একটি কোড</p><select id="sk" style="width:100%;margin-bottom:6px">${opts}</select><textarea id="sc"></textarea><button class="pri" onclick="addStock()">Add</button></div>`},
+async data(){const names=['services','products','categories','settings','banners','tutorials','coupons','messages','admin','payments','stock','users','orders','deposits'];
+  $('view').innerHTML=`<div class="card row"><select id="dn" onchange="loadData()">${names.map(n=>`<option>${n}</option>`).join('')}</select><button class="pri" onclick="newDoc()">+ নতুন</button></div><div id="dl"></div>`;loadData()}
+};
+function uf(){const q=($('uq').value||'').toLowerCase();
+  $('ul').innerHTML=window._u.filter(([id,x])=>(x.email+' '+x.name).toLowerCase().includes(q)).slice(0,60).map(([id,x])=>`<div class="card"><div class="row"><b class="grow">${esc(x.name)}</b><span>৳${esc(x.balance)}</span></div><small>${esc(x.email)} · ${esc(x.phone||'')}</small>
+  <div class="row" style="margin-top:6px"><input id="bd-${id}" type="number" placeholder="+/- টাকা" style="width:110px"><button class="pri" onclick="bal('${id}')">Balance</button></div></div>`).join('')}
+const dep=(id,a)=>go(async()=>{if(!confirm(a+'?'))return;await api('/api/admin/deposit',{id,action:a});show('deposits')});
+const ord=id=>go(async()=>{await api('/api/admin/order',{id,status:$('st-'+id).value,refund:$('rf-'+id).checked});show('orders')});
+const bal=id=>go(async()=>{const d=Number($('bd-'+id).value);if(!d)return;const j=await api('/api/admin/balance',{uid:id,delta:d});alert('নতুন ব্যালেন্স: ৳'+j.balance);show('users')});
+const addStock=()=>go(async()=>{const[g,...r]=$('sk').value.split('/'),j=await api('/api/admin/stock',{gid:g,pid:r.join('/'),codes:$('sc').value});alert(j.added+'টি কোড যোগ হয়েছে');$('sc').value=''});
+let DOCS={};
+const loadData=()=>go(async()=>{const n=$('dn').value;DOCS=await col(n);
+  $('dl').innerHTML=Object.entries(DOCS).slice(0,200).map(([id,x])=>`<div class="card"><div class="row"><b class="grow" style="word-break:break-all">${esc(id)}</b><button onclick="editDoc('${esc(id).replace(/'/g,"\\'")}')">Edit</button>${n==='users'?'':`<button class="bad" onclick="delDoc('${esc(id).replace(/'/g,"\\'")}')">Del</button>`}</div><small>${esc(JSON.stringify(x)).slice(0,140)}</small></div>`).join('')||'<div class="card">খালি</div>'});
+function editor(id,obj){const n=$('dn').value;
+  $('dl').innerHTML=`<div class="card"><b>${esc(n)} / ${esc(id)}</b><p class="mut">${n==='products'?'ID: gameId/productId':n==='stock'?'ID: gameId/productId/stockId':''}</p><input id="eid" value="${esc(id)}" style="width:100%;margin-bottom:6px"><textarea id="ej">${esc(JSON.stringify(obj,null,2))}</textarea><div class="row"><button class="pri" onclick="saveDoc()">Save</button><button onclick="loadData()">Cancel</button></div></div>`}
+const editDoc=id=>editor(id,DOCS[id]);
+const newDoc=()=>editor('',{});
+const saveDoc=()=>go(async()=>{let data;try{data=JSON.parse($('ej').value)}catch(e){return alert('JSON ঠিক নয়')}
+  await api('/api/admin/doc',{file:$('dn').value,id:$('eid').value.trim(),data},'PUT');loadData()});
+const delDoc=id=>go(async()=>{if(!confirm('মুছবেন? '+id))return;await api('/api/admin/doc',{file:$('dn').value,id},'DELETE');loadData()});
+if(T)start();
+</script></body></html>
